@@ -1,0 +1,34 @@
+# Example Docker Compose stack (brief section 14).
+#
+# - Build from the local Dockerfile; publish the port ONLY to the reverse
+#   proxy (expose on a shared network, or 127.0.0.1:3000:3000) - never a
+#   public ports: mapping.
+# - Volume optional: without it, data lives in the container's writable layer
+#   and is lost on recreation (fine for tests).
+# - init: true so SIGTERM reaches Node and graceful shutdown works.
+# - Bind-mounted roots must be writable by UID/GID 10001; use a host chown or
+#   a matching `user:` override.
+services:
+  file-mcp:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      CONFIG_PATH: /config/config.json
+    configs:
+      - source: file_mcp_config
+        target: /config/config.json
+    volumes:
+      # optional: omit to keep data inside the container only
+      - ./data/team-a:/data/team-a
+    expose:
+      - "3000"
+    networks: [proxy]
+
+configs:
+  file_mcp_config:
+    file: ./config.json
+
+networks:
+  proxy:
+    external: true
