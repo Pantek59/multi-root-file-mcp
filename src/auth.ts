@@ -80,6 +80,8 @@ export function parseBearerToken(header: string | undefined): string | null {
 
 export class PublicKeys {
   private readonly entries: readonly { rootName: string; bytes: Buffer }[];
+  /** Human-friendly aliases: enumerable by design, so a plain map is enough. */
+  private readonly aliases: ReadonlyMap<string, string>;
 
   constructor(roots: readonly ConfigRoot[]) {
     // Decoded once; comparison happens on bytes, not strings.
@@ -89,12 +91,17 @@ export class PublicKeys {
         rootName: r.name,
         bytes: Buffer.from(r.publicKey as string, "base64url"),
       }));
+    this.aliases = new Map(
+      roots
+        .filter((r) => r.publicAlias !== undefined)
+        .map((r) => [r.publicAlias as string, r.name] as const),
+    );
   }
 
   /**
    * Constant-time lookup: every configured key is compared to the presented
-   * one (same cost whether or not a key matches). Returns the root name, or
-   * null for unknown keys.
+   * one (same cost whether or not a key matches). Aliases are resolved only
+   * when no key matches. Returns the root name, or null for unknown values.
    */
   lookup(presented: string): string | null {
     const presentedDecoded = decodeKey(presented);
@@ -105,7 +112,8 @@ export class PublicKeys {
       const ok = entry.bytes.length === target.length && timingSafeEqual(target, entry.bytes);
       if (ok) match = entry.rootName;
     }
-    return match;
+    if (match !== null) return match;
+    return this.aliases.get(presented) ?? null;
   }
 }
 

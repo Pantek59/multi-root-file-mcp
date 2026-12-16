@@ -20,6 +20,7 @@
       "rootPath": "/data/team-a",
       "permissions": ["read", "create", "update", "delete"],
       "publicKey": "YHk2Xosv9f37XoaNaOKfUsY-ogi1gqPX",
+      "publicAlias": "team-a",
       "deniedGlobs": [".git/**", ".env"]
     }
   ]

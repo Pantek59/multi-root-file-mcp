@@ -86,6 +86,18 @@ const rootSchema = z.strictObject({
       message: "publicKey must not equal a reserved segment (mcp, files, health)",
     })
     .optional(),
+  /**
+   * Optional human-friendly public URL segment (e.g. "team-a"). Enumerable by
+   * design; a random publicKey must exist alongside it. Requires publicKey.
+   */
+  publicAlias: z
+    .string()
+    .max(64)
+    .regex(/^[a-z0-9][a-z0-9-]*$/, "publicAlias must be lowercase [a-z0-9-]")
+    .refine((v) => !RESERVED_PUBLIC_KEYS.has(v), {
+      message: "publicAlias must not equal a reserved segment (mcp, files, health)",
+    })
+    .optional(),
   deniedGlobs: z.array(z.string().min(1)).optional(),
 });
 
@@ -105,6 +117,7 @@ export type ConfigRoot = {
   rootRealPath: string;
   permissions: ReadonlySet<Permission>;
   publicKey?: string;
+  publicAlias?: string;
   deniedGlobs: readonly string[];
 };
 
@@ -228,6 +241,7 @@ export async function loadConfig(opts: ConfigLoadOptions = {}): Promise<Config> 
   const roots: ConfigRoot[] = [];
   const seenTokenHash = new Map<string, string>();
   const seenPublicKey = new Map<string, string>();
+  const seenPublicAlias = new Map<string, string>();
   const seenRealPath = new Map<string, string>();
   const seenNames = new Set<string>();
 
@@ -252,6 +266,32 @@ export async function loadConfig(opts: ConfigLoadOptions = {}): Promise<Config> 
         issues.push(`duplicate publicKey on roots "${pk}" and "${raw.name}"`);
       } else {
         seenPublicKey.set(raw.publicKey, raw.name);
+      }
+      const aliasOwner = seenPublicAlias.get(raw.publicKey);
+      if (aliasOwner !== undefined) {
+        issues.push(
+          `publicKey of root "${raw.name}" collides with the publicAlias of root "${aliasOwner}"`,
+        );
+      }
+    }
+
+    if (raw.publicAlias !== undefined) {
+      if (raw.publicKey === undefined) {
+        issues.push(
+          `root "${raw.name}": publicAlias requires a publicKey (the random key stays mandatory)`,
+        );
+      }
+      const alias = seenPublicAlias.get(raw.publicAlias);
+      if (alias !== undefined) {
+        issues.push(`duplicate publicAlias on roots "${alias}" and "${raw.name}"`);
+      } else {
+        seenPublicAlias.set(raw.publicAlias, raw.name);
+      }
+      const keyOwner = seenPublicKey.get(raw.publicAlias);
+      if (keyOwner !== undefined) {
+        issues.push(
+          `publicAlias of root "${raw.name}" collides with the publicKey of root "${keyOwner}"`,
+        );
       }
     }
 
@@ -291,6 +331,7 @@ export async function loadConfig(opts: ConfigLoadOptions = {}): Promise<Config> 
       rootRealPath: realPath ?? raw.rootPath,
       permissions,
       ...(raw.publicKey !== undefined ? { publicKey: raw.publicKey } : {}),
+      ...(raw.publicAlias !== undefined ? { publicAlias: raw.publicAlias } : {}),
       deniedGlobs: raw.deniedGlobs ?? [],
     });
   }

@@ -39,6 +39,7 @@ interface FlagValues {
   path: string;
   permissions: string;
   public: boolean;
+  alias: string;
   config: string;
 }
 
@@ -57,6 +58,7 @@ function parseFlags(args: readonly string[]): Partial<FlagValues> {
     else if (arg.startsWith("--path")) flags.path = takeValue(arg);
     else if (arg.startsWith("--permissions")) flags.permissions = takeValue(arg);
     else if (arg === "--public") flags.public = true;
+    else if (arg.startsWith("--alias")) flags.alias = takeValue(arg);
     else if (arg.startsWith("--config")) flags.config = takeValue(arg);
     else throw new Error(`unknown argument: ${arg}`);
   }
@@ -74,6 +76,19 @@ function newRootEntry(flags: Partial<FlagValues>): {
   if (path === undefined || path.length === 0) throw new Error("--path is required");
   if (!path.startsWith("/")) throw new Error("--path must be an absolute path");
   const permissions = parsePermissions(flags.permissions ?? "read,create,update,delete");
+  if (flags.alias !== undefined && flags.public !== true) {
+    throw new Error(
+      "--alias requires --public (a random publicKey must exist alongside the alias)",
+    );
+  }
+  if (
+    flags.alias !== undefined &&
+    (flags.alias.length > 64 || !/^[a-z0-9][a-z0-9-]*$/.test(flags.alias))
+  ) {
+    throw new Error(
+      `invalid alias "${flags.alias}"; must be lowercase [a-z0-9-], max 64 characters`,
+    );
+  }
   const { token, tokenHash } = generateToken();
   const entry: Record<string, unknown> = {
     name,
@@ -84,6 +99,7 @@ function newRootEntry(flags: Partial<FlagValues>): {
   if (flags.public === true) {
     const key = generateKey();
     entry.publicKey = key;
+    if (flags.alias !== undefined) entry.publicAlias = flags.alias;
     return { entry, token, key };
   }
   return { entry, token };
@@ -93,8 +109,10 @@ const USAGE = `Usage: npm run cli -- <command>
 Commands:
   generate-token                      Print a new Bearer token and its sha256 hash.
   generate-key                        Print a new base64url public key (24 random bytes).
-  add-root --name <n> --path <p> [--permissions read,create,update,delete] [--public]
+  add-root --name <n> --path <p> [--permissions read,create,update,delete] [--public] [--alias <a>]
                                       Print a new token (once) and the JSON config entry.
+                                      --alias adds a human-friendly public URL segment
+                                      (lowercase [a-z0-9-]); requires --public.
   validate-config [--config <path>]   Load the config and run all startup checks.
 `;
 
@@ -123,6 +141,10 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         console.log(`token (store it now, shown once): ${token}`);
         if (key !== undefined) {
           console.log(`publicKey: ${key}`);
+          const alias = (entry as { publicAlias?: string }).publicAlias;
+          if (alias !== undefined) {
+            console.log(`publicAlias: ${alias}`);
+          }
         }
 
         console.log("Add this entry to the roots array in your config:");
@@ -138,7 +160,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         for (const root of config.roots) {
           console.log(
             `  ${root.name}: ${root.rootRealPath} [${[...root.permissions].join(", ")}]` +
-              `${root.publicKey !== undefined ? " public" : ""}`,
+              `${root.publicKey !== undefined ? " public" : ""}` +
+              `${root.publicAlias !== undefined ? ` (alias ${root.publicAlias})` : ""}`,
           );
         }
         return 0;

@@ -40,6 +40,7 @@ export interface RootSpec {
   dir: string;
   permissions?: readonly string[];
   publicKey?: string | undefined;
+  publicAlias?: string | undefined;
   deniedGlobs?: readonly string[];
 }
 
@@ -58,6 +59,7 @@ export function buildRoot(spec: RootSpec): BuiltRoot {
     rootRealPath: fs.realpathSync(spec.dir),
     permissions: new Set(spec.permissions ?? ["read", "create", "update", "delete"]),
     ...(spec.publicKey !== undefined ? { publicKey: spec.publicKey } : {}),
+    ...(spec.publicAlias !== undefined ? { publicAlias: spec.publicAlias } : {}),
     deniedGlobs: spec.deniedGlobs ?? [],
   };
   return { spec, context, token };
@@ -79,6 +81,8 @@ export interface BuiltConfig {
   tokens: Map<string, string>;
   /** Public key per root name (where configured). */
   publicKeys: Map<string, string>;
+  /** Public alias per root name (where configured). */
+  publicAliases: Map<string, string>;
 }
 
 export function buildConfig(rootSpecs: RootSpec[], overrides: ServerOverrides = {}): BuiltConfig {
@@ -108,6 +112,11 @@ export function buildConfig(rootSpecs: RootSpec[], overrides: ServerOverrides = 
       built
         .filter((b) => b.context.publicKey !== undefined)
         .map((b) => [b.context.name, b.context.publicKey as string] as const),
+    ),
+    publicAliases: new Map(
+      built
+        .filter((b) => b.context.publicAlias !== undefined)
+        .map((b) => [b.context.name, b.context.publicAlias as string] as const),
     ),
   };
 }
