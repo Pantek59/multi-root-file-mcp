@@ -9,8 +9,13 @@ import {
 import { buildRoot } from "../helpers.js";
 import type { ConfigRoot } from "../../src/config.js";
 
-function fakeRoot(name: string, token: string, publicKey?: string): ConfigRoot {
-  const built = buildRoot({ name, dir: "/tmp", publicKey });
+function fakeRoot(
+  name: string,
+  token: string,
+  publicKey?: string,
+  publicAlias?: string,
+): ConfigRoot {
+  const built = buildRoot({ name, dir: "/tmp", publicKey, publicAlias });
   const digest = Buffer.from(hashToken(token).slice("sha256:".length), "hex");
   return { ...built.context, tokenHash: `sha256:${digest.toString("hex")}`, tokenDigest: digest };
 }
@@ -83,6 +88,34 @@ describe("PublicKeys", () => {
 
   it("rejects base64 with '=' padding", () => {
     expect(keys.lookup("AAAAAA==")).toBeNull();
+  });
+});
+
+describe("PublicKeys alias lookup", () => {
+  const keyA = "AAAAAAAAAAAAAAAAAAAAAAAA";
+  const keyB = "BBBBBBBBBBBBBBBBBBBBBBBB";
+  const keys = new PublicKeys([
+    fakeRoot("team-a", "t", keyA, "team-a"),
+    fakeRoot("team-b", "t", keyB, "team-b"),
+  ]);
+
+  it("still resolves keys when aliases are configured", () => {
+    expect(keys.lookup(keyA)).toBe("team-a");
+    expect(keys.lookup(keyB)).toBe("team-b");
+  });
+
+  it("resolves a configured alias to its root", () => {
+    expect(keys.lookup("team-a")).toBe("team-a");
+    expect(keys.lookup("team-b")).toBe("team-b");
+  });
+
+  it.each([
+    ["unknown alias", "no-such-team"],
+    ["uppercase variant of an alias", "Team-A"],
+    ["key-length value that is neither key nor alias", "CCCCCCCCCCCCCCCCCCCCCCCC"],
+    ["empty alias", ""],
+  ])("rejects %s", (_label, presented) => {
+    expect(keys.lookup(presented)).toBeNull();
   });
 });
 

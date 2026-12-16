@@ -128,6 +128,43 @@ describe("startup validation rules", () => {
     ["relative rootPath", () => [rootJson({ rootPath: "relative/path" })]],
     ["short publicKey", () => [rootJson({ publicKey: "abc123" })]],
     ["reserved publicKey", () => [rootJson({ publicKey: "health" })]],
+    [
+      "uppercase publicAlias",
+      () => [rootJson({ publicKey: "AAAAAAAAAAAAAAAAAAAAAA", publicAlias: "Team-A" })],
+    ],
+    [
+      "publicAlias with dot",
+      () => [rootJson({ publicKey: "AAAAAAAAAAAAAAAAAAAAAA", publicAlias: "team.a" })],
+    ],
+    [
+      "reserved publicAlias",
+      () => [rootJson({ publicKey: "AAAAAAAAAAAAAAAAAAAAAA", publicAlias: "mcp" })],
+    ],
+    ["publicAlias without publicKey", () => [rootJson({ publicAlias: "team-a" })]],
+    [
+      "duplicate publicAlias",
+      () => [
+        rootJson({ name: "a", publicKey: "AAAAAAAAAAAAAAAAAAAAAA", publicAlias: "team" }),
+        rootJson({
+          name: "b",
+          rootPath: dirB,
+          publicKey: "BBBBBBBBBBBBBBBBBBBBBBBB",
+          publicAlias: "team",
+        }),
+      ],
+    ],
+    [
+      "publicAlias collides with another root's publicKey",
+      () => [
+        rootJson({ name: "a", publicKey: "aaaaaaaaaaaaaaaaaaaaaa" }),
+        rootJson({
+          name: "b",
+          rootPath: dirB,
+          publicKey: "BBBBBBBBBBBBBBBBBBBBBBBB",
+          publicAlias: "aaaaaaaaaaaaaaaaaaaaaa",
+        }),
+      ],
+    ],
     ["empty permissions", () => [rootJson({ permissions: [] })]],
     ["invalid permission", () => [rootJson({ permissions: ["read", "admin"] })]],
     ["bad tokenHash format", () => [rootJson({ tokenHash: "sha256:zzzz" })]],
@@ -140,6 +177,13 @@ describe("startup validation rules", () => {
 
   it("names reserved public key segments", () => {
     expect([...RESERVED_PUBLIC_KEYS]).toEqual(["mcp", "files", "health"]);
+  });
+
+  it("accepts a publicAlias alongside a publicKey and threads it through", async () => {
+    const cfg = (await loadJson([
+      rootJson({ publicKey: "AAAAAAAAAAAAAAAAAAAAAA", publicAlias: "team-a" }),
+    ])) as { roots: { publicAlias?: string }[] };
+    expect(cfg.roots[0]?.publicAlias).toBe("team-a");
   });
 
   it("createMissingRoots creates a missing root (mode 0750) instead of failing", async () => {

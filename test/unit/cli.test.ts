@@ -84,11 +84,35 @@ describe("cli add-root", () => {
     expect(crypto.createHash("sha256").update(token, "utf8").digest("hex")).toBe(printedHash);
   });
 
+  it("prints the alias with --public --alias and puts it in the entry", async () => {
+    const lines = await captureStdout(() =>
+      runCli([
+        "add-root",
+        "--name",
+        "team-a",
+        "--path",
+        "/data/team-a",
+        "--public",
+        "--alias",
+        "team-a",
+      ]),
+    );
+    const out = lines.join("\n");
+    expect(out).toMatch(/publicAlias: team-a/);
+    const entry = JSON.parse(out.slice(out.indexOf("{"))) as Record<string, unknown>;
+    expect(entry.publicAlias).toBe("team-a");
+    expect(entry.publicKey).toEqual(expect.stringMatching(/^[A-Za-z0-9_-]{22,}$/));
+  });
+
   it("rejects bad inputs", async () => {
     expect(await runCli(["add-root", "--name", "x"])).toBe(1);
     expect(await runCli(["add-root", "--name", "x", "--path", "relative"])).toBe(1);
     expect(
       await runCli(["add-root", "--name", "x", "--path", "/p", "--permissions", "admin"]),
+    ).toBe(1);
+    expect(await runCli(["add-root", "--name", "x", "--path", "/p", "--alias", "team-a"])).toBe(1);
+    expect(
+      await runCli(["add-root", "--name", "x", "--path", "/p", "--public", "--alias", "Bad_Alias"]),
     ).toBe(1);
     expect(await runCli(["nonsense"])).toBe(2);
     expect(await runCli([])).toBe(2);
