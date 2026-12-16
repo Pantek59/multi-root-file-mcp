@@ -117,6 +117,16 @@ describe("tools/list", () => {
     expect(noHeader.text).toBe(unknownToken.text); // identical bodies
     expect(noHeader.text).toContain("unauthorized");
   });
+
+  it("advertises the /files endpoint in instructions and create_file description", async () => {
+    const instructions = client.getInstructions() ?? "";
+    expect(instructions).toContain("PUT http://127.0.0.1/files/<path>");
+    expect(instructions).toContain("GET/HEAD http://127.0.0.1/files/<path>");
+    const { tools } = await client.listTools();
+    const create = tools.find((t) => t.name === "create_file");
+    expect(create?.description).toContain("PUT http://127.0.0.1/files/<path>");
+    expect(create?.description).toContain("same Bearer token");
+  });
 });
 
 describe("create / stat / read / update / delete round trip", () => {
