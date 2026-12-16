@@ -38,9 +38,10 @@ export function registerCreateFile(server: McpServer, ctx: ToolContext): void {
       description:
         "Create a new regular file with the given content inside this token's root. Fails if the " +
         "path already exists, or if the parent directory does not exist (no implicit creation). " +
-        "Content up to the configured MCP limit (1 MB by default); larger uploads belong on the " +
-        "HTTP endpoint. Creation is race-safe (exactly one caller wins). Requires the 'create' " +
-        "permission.",
+        `Content up to the MCP limit (${ctx.limits.mcpMaxFileBytes} bytes by default); larger ` +
+        "uploads belong on the HTTP endpoint with the same Bearer token: " +
+        `PUT ${ctx.publicBaseUrl}/files/<path> (raw body, streamed). Creation is race-safe ` +
+        "(exactly one caller wins). Requires the 'create' permission.",
       inputSchema: shape,
     },
     toolCallback(shape, ctx, "create_file", {

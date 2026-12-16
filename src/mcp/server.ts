@@ -81,10 +81,26 @@ export function createMcpRouter(deps: McpRouterDeps): Router {
         ip: req.ip ?? "unknown",
       };
 
-      const server = new McpServer(
-        { name: "mcp-fileserver", version: "1.0.0" },
-        { instructions: "File tools scoped to one pre-configured root folder per bearer token." },
-      );
+      const limits = deps.config.limits;
+      const base = deps.config.server.publicBaseUrl;
+      // Server instructions advertise all surfaces once per connection so the
+      // agent learns the /files escape hatch without hitting a TooLarge first.
+      const instructions =
+        "File tools scoped to one pre-configured root folder per Bearer token; all paths are " +
+        'root-relative POSIX paths (".." and absolute paths are rejected; "/" alone is the root).\n\n' +
+        "Surfaces on this host (same Bearer token for tools and /files):\n" +
+        `- Tools (this server): file content up to ${limits.mcpMaxFileBytes} bytes per file ` +
+        "(UTF-8 or base64).\n" +
+        "- HTTP /files endpoint for larger transfers (streamed, up to " +
+        `${limits.httpMaxFileBytes} bytes):\n` +
+        `    PUT ${base}/files/<path> - create or replace (raw request body; If-None-Match: * = ` +
+        "create-only, If-Match: <etag> = replace-only)\n" +
+        `    GET/HEAD ${base}/files/<path> - download (streams; Content-Disposition: attachment)\n` +
+        "Oversized MCP tool calls fail with an error hint naming the exact /files URL.\n" +
+        "Public read-only serving (GET/HEAD /<publicKey>/ or /<publicAlias>/ paths, no auth) is a " +
+        "separate human-facing surface; tool results never include those URLs.";
+
+      const server = new McpServer({ name: "mcp-fileserver", version: "1.1.0" }, { instructions });
       registerListDirectory(server, toolCtx);
       registerStat(server, toolCtx);
       registerReadFile(server, toolCtx);
