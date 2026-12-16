@@ -121,6 +121,10 @@ edits the config file.
 - Tool results are JSON-encoded text; errors use `isError: true` with short, actionable
   messages. **No absolute server paths are ever included** — root-relative only.
 - The MCP JSON body limit is `mcpMaxFileBytes × 1.4 + 64 KiB`.
+- Server `instructions` summarize the surfaces once per connection (root-relative
+  path rules, MCP size limit, and the concrete `PUT/GET <publicBaseUrl>/files/<path>`
+  pattern with the same Bearer token); `create_file`'s description also names the
+  PUT URL for larger uploads.
 
 Nine tools (Zod-validated inputs, full descriptions for LLMs):
 
@@ -309,6 +313,10 @@ docker run --rm -p 127.0.0.1:3000:3000 -e CONFIG_JSON="$(cat config.json)" mcp-f
 - **Config delivery**: exactly one of `CONFIG_PATH` (file — read-only bind mount,
   Docker config or secret) or `CONFIG_JSON` (inline). Both set → startup error.
   The entrypoint defaults `CONFIG_PATH=/config/config.json` when neither is set.
+- **CLI in the container**: the runtime image has no devDependencies (no `tsc`),
+  so `npm run cli` fails there. The prebuilt CLI is in the image — run it
+  directly: `docker exec <container> node dist/cli.js generate-token`
+  (no `--` and no build step).
 - **Binding**: `HOST` and `PORT` env override the config; the image sets
   `HOST=0.0.0.0` (which also suppresses the non-loopback warning). Publish the
   port only to the reverse proxy (`expose:` or `127.0.0.1:3000:3000`).
