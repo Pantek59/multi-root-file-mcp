@@ -35,7 +35,12 @@ beforeAll(async () => {
   fs.mkdirSync(path.join(dirA, "empty-dir"));
   fs.writeFileSync(path.join(dirA, ".env"), "SECRET"); // no deniedGlobs here; root-b isolation only
 
-  const rootA = buildRoot({ name: "team-a", dir: dirA, publicKey: "AAAAAAAAAAAAAAAAAAAAAAAA" });
+  const rootA = buildRoot({
+    name: "team-a",
+    dir: dirA,
+    publicKey: "AAAAAAAAAAAAAAAAAAAAAAAA",
+    publicAlias: "team-a",
+  });
   const rootB = buildRoot({ name: "team-b", dir: dirB, publicKey: "BBBBBBBBBBBBBBBBBBBBBBBB" });
   keyA = "AAAAAAAAAAAAAAAAAAAAAAAA";
   keyB = "BBBBBBBBBBBBBBBBBBBBBBBB";
@@ -104,9 +109,44 @@ describe("serving", () => {
   });
 });
 
+describe("human-friendly publicAlias", () => {
+  it("serves the same content and headers as the key URL", async () => {
+    const byKey = await request(server.app).get(`/${keyA}/hello.txt`);
+    const byAlias = await request(server.app).get("/team-a/hello.txt");
+    expect(byAlias.status).toBe(200);
+    expect(byAlias.text).toBe(byKey.text);
+    expect(byAlias.headers["content-type"]).toBe(byKey.headers["content-type"]);
+    expect(byAlias.headers.etag).toBe(byKey.headers.etag);
+    expect(byAlias.headers["content-security-policy"]).toBe("sandbox");
+  });
+
+  it("serves index.html and redirects non-slash forms with the alias preserved", async () => {
+    const unslashed = await request(server.app).get("/team-a/sub");
+    expect(unslashed.status).toBe(301);
+    expect(unslashed.headers.location).toBe("/team-a/sub/");
+    const slashed = await request(server.app).get("/team-a/sub/");
+    expect(slashed.status).toBe(200);
+    expect(slashed.text).toBe("<html>sub-index</html>");
+    const rootUnslashed = await request(server.app).get("/team-a");
+    expect(rootUnslashed.status).toBe(301);
+    expect(rootUnslashed.headers.location).toBe("/team-a/");
+  });
+
+  it("root A's alias never serves root B content", async () => {
+    fs.writeFileSync(path.join(base, "team-b", "alias-secret.txt"), "B-SECRET");
+    const res = await request(server.app).get("/team-a/../team-b/alias-secret.txt");
+    expect(res.status).toBe(404);
+    const direct = await request(server.app).get("/team-b/alias-secret.txt");
+    expect(direct.status).toBe(404); // root B has no alias
+    const viaKey = await request(server.app).get(`/${keyB}/alias-secret.txt`);
+    expect(viaKey.status).toBe(200);
+  });
+});
+
 describe("uniform 404s", () => {
   const cases: [string, () => Promise<request.Response>][] = [
     ["unknown key", () => request(server.app).get("/ZZZZZZZZZZZZZZZZZZZZZZZZ/f")],
+    ["unknown alias", () => request(server.app).get("/no-such-team/f")],
     ["wrong key of correct length", () => request(server.app).get("/BBBBBBBBBBBBBBBBBBBBAAAA/f")],
     ["valid key, missing file", () => request(server.app).get(`/${keyA}/missing.bin`)],
     ["valid key, missing dir", () => request(server.app).get(`/${keyA}/missing/f`)],

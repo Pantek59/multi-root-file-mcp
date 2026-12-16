@@ -123,4 +123,18 @@ describe("public key lookup failures", () => {
       .set("X-Forwarded-For", "10.4.0.1, 10.4.0.2");
     expect(still.status).toBe(404);
   });
+
+  it("unknown alias lookups count as failures too", async () => {
+    for (let i = 0; i < 5; i++) {
+      const res = await request(server.app)
+        .get(`/no-such-team-${i}/f.txt`)
+        .set("X-Forwarded-For", "10.5.0.1, 10.5.0.2");
+      expect(res.status).toBe(404);
+    }
+    const blocked = await request(server.app)
+      .get("/no-such-team-99/f.txt")
+      .set("X-Forwarded-For", "10.5.0.1, 10.5.0.2");
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
+  });
 });

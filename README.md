@@ -85,6 +85,7 @@ clear message.
       "rootPath": "/data/team-a", // absolute; must exist & be a directory
       "permissions": ["read", "create", "update", "delete"], // non-empty subset
       "publicKey": "YHk2Xosv9f37XoaNaOKfUsY-ogi1gqPX", // optional; >= 22 base64url chars (128 bit)
+      "publicAlias": "team-a", // optional; lowercase [a-z0-9-]; friendly public URL, requires publicKey
       "deniedGlobs": [".git/**", ".env"], // optional
     },
   ],
@@ -92,17 +93,18 @@ clear message.
 ```
 
 Startup checks: root paths are resolved to their **realpath** (all later checks use
-that); duplicates of token hashes, public keys, names and root paths are rejected;
-**no root may sit inside another**; each root must be readable/writable by the
-process (in Docker: UID/GID 10001); public keys must not equal the reserved
-segments `mcp`, `files`, `health`.
+that); duplicates of token hashes, public keys, public aliases, names and root
+paths are rejected; **no root may sit inside another**; each root must be
+readable/writable by the process (in Docker: UID/GID 10001); public keys and
+aliases must not equal the reserved segments `mcp`, `files`, `health`; a
+`publicAlias` requires a `publicKey`.
 
 ## CLI
 
 ```bash
 npm run cli -- generate-token        # token (mcp_ + 32 random bytes, base64url) + its sha256 hash
 npm run cli -- generate-key          # base64url public key (24 random bytes)
-npm run cli -- add-root --name <n> --path <p> [--permissions read,create,update,delete] [--public]
+npm run cli -- add-root --name <n> --path <p> [--permissions read,create,update,delete] [--public] [--alias <a>]
 npm run cli -- validate-config [--config <path>]
 ```
 
@@ -171,6 +173,10 @@ curl -o big2.bin -H "Authorization: Bearer $(cat token.txt)" http://localhost:30
   the URL and may appear in proxy logs and browser history — accepted for this
   internal test project).
 - Opt-in per root; roots without a `publicKey` are not served. Other methods → 405.
+- Optional `publicAlias` (lowercase `[a-z0-9-]`, unique, not a reserved segment):
+  the same content is additionally served under `/<publicAlias>/<path>` — a
+  human-friendly alternative to the random key URL. It is **enumerable by
+  design** (not a capability) and requires the `publicKey` to exist.
 - Lookup compares the presented key against **every** configured key (constant-time,
   no early exit); unknown keys, missing, denied and escaping paths return the exact
   same 404 body.
@@ -363,6 +369,9 @@ rate limiting, log hygiene) are part of `npm test` and must pass.
   uploads, no trash/undo, no directory listings on the public server.
 - **The public key is a bearer secret in the URL** — it can appear in proxy logs
   and browser history. Accepted for this internal test project.
+- **`publicAlias` URLs are guessable on purpose** — anyone who can reach the
+  server can try common aliases; the rate limiter throttles misses, but this is
+  a deliberate, per-root weakening of the random-key capability model.
 - Chosen where the spec left room (more restrictive first):
   - Public 404 timing is equalised at the key comparison level ("compare against
     every key"); filesystem access after a valid key cannot be fully equalised.
