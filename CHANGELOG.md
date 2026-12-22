@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/Pantek59/multi-root-file-mcp/compare/v1.0.0...v1.0.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* export release outputs from the release tag for the docker job ([93c875b](https://github.com/Pantek59/multi-root-file-mcp/commit/93c875b3baea23176a1204457446db90eaac68e0))
+
 # 1.0.0 (2026-12-22)
 
 
