@@ -16,9 +16,9 @@ jobs:
     name: semantic-release
     runs-on: ubuntu-latest
     outputs:
-      published: ${{ steps.semantic-release.outputs.new_release_published }}
-      version: ${{ steps.semantic-release.outputs.new_release_version }}
-      tag: ${{ steps.semantic-release.outputs.new_release_tag }}
+      published: ${{ steps.semantic-release.outputs.published }}
+      version: ${{ steps.semantic-release.outputs.version }}
+      tag: ${{ steps.semantic-release.outputs.tag }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -38,14 +38,25 @@ jobs:
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: >
-          npx --yes
-          -p semantic-release@25
-          -p @semantic-release/changelog@6
-          -p @semantic-release/git@10
-          -p @semantic-release/npm@13
-          -p @semantic-release/github@12
-          semantic-release
+        run: |
+          npx --yes \
+            -p semantic-release@25 \
+            -p @semantic-release/changelog@6 \
+            -p @semantic-release/git@10 \
+            -p @semantic-release/npm@13 \
+            -p @semantic-release/github@12 \
+            semantic-release
+
+          # The semantic-release CLI does not set GitHub Actions outputs; derive
+          # them from the release tag instead: after a successful release, HEAD
+          # is exactly the tagged release commit. On "no release" runs HEAD is
+          # untagged and no outputs are exported, so the docker job skips.
+          TAG="$(git describe --exact-match --tags --match 'v*' HEAD 2>/dev/null || true)"
+          if [ -n "$TAG" ]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          fi
 
   docker:
     name: Build and push image to GHCR
