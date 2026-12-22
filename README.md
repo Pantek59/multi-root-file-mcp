@@ -27,6 +27,7 @@ revocation, no rotation. Config changes require a restart.
 - [Rate limiting](#rate-limiting)
 - [Reverse-proxy requirements](#reverse-proxy-requirements)
 - [Docker deployment](#docker-deployment)
+- [Releases and container images](#releases-and-container-images)
 - [Development](#development)
 - [Known limitations and decisions](#known-limitations-and-decisions)
 
@@ -294,7 +295,8 @@ then 429 with `Retry-After`. Successful requests don't count and clear the count
 
 ```bash
 docker build -t mcp-fileserver .
-docker run --rm -p 127.0.0.1:3000:3000 -v "$PWD/config.json":/config/config.json:ro mcp-fileserver
+# or use a published CI image (see "Releases and container images"):
+docker run --rm -p 127.0.0.1:3000:3000 -v "$PWD/config.json":/config/config.json:ro ghcr.io/pantek59/multi-root-file-mcp:1
 # or inline config without any mounts:
 docker run --rm -p 127.0.0.1:3000:3000 -e CONFIG_JSON="$(cat config.json)" mcp-fileserver
 ```
@@ -333,6 +335,29 @@ docker run --rm -p 127.0.0.1:3000:3000 -e CONFIG_JSON="$(cat config.json)" mcp-f
   filesystems.
 
 `compose.example.yaml` shows a full stack; `config.docker.example.json` matches it.
+
+## Releases and container images
+
+Releases are automated with [semantic-release](https://semantic-release.gitbook.io/semantic-release/):
+
+- Commit messages must follow [Conventional Commits](https://www.conventionalcommits.org/):
+  `fix:` -> patch, `feat:` -> minor, `feat!:` (or a `BREAKING CHANGE:` footer) ->
+  major. `chore:`, `docs:`, `ci:`, `test:` etc. do not trigger a release.
+- On every push to `main`, the Release workflow runs semantic-release. When a
+  release is due it bumps `package.json`/`package-lock.json`, updates
+  `CHANGELOG.md`, pushes a `vX.Y.Z` tag and creates a GitHub Release with
+  auto-generated notes (as `github-actions[bot]`).
+- Each release also builds a multi-arch image (`linux/amd64`, `linux/arm64`)
+  and pushes it to GHCR as `ghcr.io/pantek59/multi-root-file-mcp` with the
+  tags `X.Y.Z`, `X.Y`, `X` and `latest`.
+- CI runs lint, typecheck, tests and a Docker build smoke test on every push
+  and pull request.
+
+Published images can be used without building locally:
+
+```bash
+docker run --rm -p 127.0.0.1:3000:3000 -v "$PWD/config.json":/config/config.json:ro ghcr.io/pantek59/multi-root-file-mcp:1
+```
 
 ## Development
 
