@@ -40,7 +40,7 @@ export function createApp(config: Config, audit: AuditLogger = createAuditLogger
   app.set("trust proxy", config.server.trustProxy ? 1 : false);
 
   const authenticator = new Authenticator(config.roots);
-  const publicKeys = new PublicKeys(config.roots);
+  const publicKeys = new PublicKeys(config.roots, config.publicServing.hostSuffix);
   const limiter = createRateLimiter({
     enabled: config.server.rateLimit.enabled,
     windowMs: config.server.rateLimit.windowMs,

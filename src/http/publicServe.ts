@@ -49,7 +49,13 @@ export function createPublicRouter(deps: PublicRouterDeps): Router {
   });
 
   router.use((req, res, _next) => {
-    void dispatch(req, res, deps).catch(() => {
+    // Per-root subdomain hosting: a Host under the configured suffix is
+    // public-app space. An exact "<alias>.<suffix>" match serves its root
+    // directly (no key segment); other hosts under the suffix are uniform
+    // 404s that do not count as auth failures. Everything else falls through
+    // to the key/alias path dispatch on the main origin.
+    const match = deps.publicKeys.matchHost(req.hostname ?? "");
+    void dispatch(req, res, deps, match).catch(() => {
       // Any internal hiccup must look exactly like a plain 404 here.
       uniform404(res);
     });
@@ -63,10 +69,17 @@ function uniform404(res: Response): void {
   res.status(404).json(NOT_FOUND_BODY);
 }
 
-const dispatch = async (req: Request, res: Response, deps: PublicRouterDeps): Promise<void> => {
+const dispatch = async (
+  req: Request,
+  res: Response,
+  deps: PublicRouterDeps,
+  host: { routed: boolean; rootName: string | null } = { routed: false, rootName: null },
+): Promise<void> => {
   const ip = req.ip ?? "unknown";
   const op = req.method === "HEAD" ? "head" : "get";
-  const { key, subPath } = splitKeyPath(req.path);
+  // Host-routed requests carry the file path directly; key-routed requests
+  // carry "<key>/<path>" and get the key split off first.
+  const { key, subPath } = host.routed ? { key: "", subPath: req.path } : splitKeyPath(req.path);
   const keyFp = key.length > 0 ? publicKeyFingerprint(key) : undefined;
 
   if (deps.limiter.blocked(ip)) {
@@ -84,9 +97,16 @@ const dispatch = async (req: Request, res: Response, deps: PublicRouterDeps): Pr
     return;
   }
 
-  const rootName = key.length > 0 ? deps.publicKeys.lookup(key) : null;
+  let rootName: string | null;
+  if (host.routed) {
+    rootName = host.rootName;
+  } else {
+    rootName = key.length > 0 ? deps.publicKeys.lookup(key) : null;
+  }
   if (rootName === null) {
-    deps.limiter.fail(ip);
+    // Only key misses are auth failures; unknown subdomains under the suffix
+    // are enumerable by design and must not trip the rate limiter.
+    if (!host.routed) deps.limiter.fail(ip);
     uniform404(res);
     auditPublic(deps, "unknown", op, subPath, "", 404, req, keyFp);
     return;
@@ -160,11 +180,25 @@ const dispatch = async (req: Request, res: Response, deps: PublicRouterDeps): Pr
       keyFp,
       rootName,
       false,
+      host.routed,
     );
     return;
   }
 
-  await serveFile(deps, sf, auth, rel, entry.modifiedMs, req, res, op, keyFp, rootName, true);
+  await serveFile(
+    deps,
+    sf,
+    auth,
+    rel,
+    entry.modifiedMs,
+    req,
+    res,
+    op,
+    keyFp,
+    rootName,
+    true,
+    host.routed,
+  );
 };
 
 async function serveFile(
@@ -179,12 +213,15 @@ async function serveFile(
   keyFp: string | undefined,
   rootName: string,
   direct: boolean,
+  hostRouted: boolean,
 ): Promise<void> {
   const opened = await sf.openReadStream(rel);
   const extraHeaders: Record<string, string> = {};
-  if (deps.config.publicServing.cspSandbox) {
-    // Sandboxed documents: HTML/JS reachable through the MCP tools cannot run
-    // with the server's origin privileges.
+  if (!hostRouted && deps.config.publicServing.cspSandbox) {
+    // Key/alias path serving shares the main origin: HTML/JS reachable through
+    // the MCP tools cannot run with the server's origin privileges. Host-routed
+    // subdomains are real per-app origins instead (their SPAs need cookies and
+    // localStorage) and must not be sandboxed.
     extraHeaders["Content-Security-Policy"] = "sandbox";
   }
   extraHeaders["Referrer-Policy"] = "no-referrer";
