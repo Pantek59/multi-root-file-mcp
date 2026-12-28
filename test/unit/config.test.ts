@@ -266,15 +266,14 @@ describe("publicServing.hostSuffix (subdomain hosting)", () => {
     ).rejects.toBeInstanceOf(ConfigError);
   });
 
-  it("rejects a suffix that contains the advertised publicBaseUrl host", async () => {
-    await expect(
-      loadJson(
-        [rootJson()],
-        { CONFIG_JSON: "" },
-        { publicBaseUrl: "https://team-a.apps.class.example.com" },
-        { hostSuffix: "apps.class.example.com" },
-      ),
-    ).rejects.toThrow(/inside publicServing\.hostSuffix/);
+  it("accepts a suffix that contains the advertised publicBaseUrl host (main origin exempted)", async () => {
+    const cfg = (await loadJson(
+      [rootJson()],
+      { CONFIG_JSON: "" },
+      { publicBaseUrl: "https://team-a.apps.class.example.com" },
+      { hostSuffix: "apps.class.example.com" },
+    )) as { publicServing: { hostSuffix?: string } };
+    expect(cfg.publicServing.hostSuffix).toBe("apps.class.example.com");
   });
 
   it("accepts a main origin outside the suffix", async () => {

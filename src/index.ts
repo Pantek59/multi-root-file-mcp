@@ -40,7 +40,15 @@ export function createApp(config: Config, audit: AuditLogger = createAuditLogger
   app.set("trust proxy", config.server.trustProxy ? 1 : false);
 
   const authenticator = new Authenticator(config.roots);
-  const publicKeys = new PublicKeys(config.roots, config.publicServing.hostSuffix);
+  // The advertised main origin is exempt from subdomain routing so key/alias
+  // path serving keeps working even when it sits inside the hostSuffix domain.
+  let mainHost = "";
+  try {
+    mainHost = new URL(config.server.publicBaseUrl).hostname.toLowerCase();
+  } catch {
+    /* invalid publicBaseUrl: no exemption (schema normally guarantees validity) */
+  }
+  const publicKeys = new PublicKeys(config.roots, config.publicServing.hostSuffix, mainHost);
   const limiter = createRateLimiter({
     enabled: config.server.rateLimit.enabled,
     windowMs: config.server.rateLimit.windowMs,

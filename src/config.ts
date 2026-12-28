@@ -266,21 +266,6 @@ export async function loadConfig(opts: ConfigLoadOptions = {}): Promise<Config> 
 
   const publicBaseUrl = server.publicBaseUrl ?? `http://127.0.0.1:${port}`;
 
-  // Guard against a hostSuffix that would shadow the advertised main origin:
-  // every host under (and including) the suffix is public-app space served
-  // without the key segment, so key/alias path serving on a main host inside
-  // the suffix would turn into uniform 404s.
-  const hostSuffix = parsed.data.publicServing.hostSuffix;
-  if (hostSuffix !== undefined) {
-    const baseHost = new URL(publicBaseUrl).hostname.toLowerCase();
-    if (baseHost === hostSuffix || baseHost.endsWith(`.${hostSuffix}`)) {
-      issues.push(
-        `server.publicBaseUrl host "${baseHost}" is inside publicServing.hostSuffix "${hostSuffix}"; ` +
-          "the main origin must not be part of the subdomain space - use a dedicated suffix (e.g. apps.<domain>)",
-      );
-    }
-  }
-
   // Per-root filesystem + uniqueness validation.
   const roots: ConfigRoot[] = [];
   const seenTokenHash = new Map<string, string>();

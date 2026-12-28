@@ -84,13 +84,15 @@ export class PublicKeys {
   private readonly aliases: ReadonlyMap<string, string>;
   /** Subdomain hosting suffix, if configured (see publicServing.hostSuffix). */
   private readonly suffix: string | undefined;
+  /** Hostname of the advertised main origin (publicBaseUrl); exempt from routing. */
+  private readonly mainHost: string | undefined;
   /**
    * Derived per-root subdomain hosts ("<alias>.<hostSuffix>"): enumerable by
    * design, so a plain map is enough. Empty unless a suffix is configured.
    */
   private readonly hosts: ReadonlyMap<string, string>;
 
-  constructor(roots: readonly ConfigRoot[], hostSuffix?: string) {
+  constructor(roots: readonly ConfigRoot[], hostSuffix?: string, mainHost?: string) {
     // Decoded once; comparison happens on bytes, not strings.
     this.entries = roots
       .filter((r) => r.publicKey !== undefined)
@@ -104,6 +106,7 @@ export class PublicKeys {
         .map((r) => [r.publicAlias as string, r.name] as const),
     );
     this.suffix = hostSuffix;
+    this.mainHost = mainHost?.toLowerCase();
     this.hosts = new Map(
       hostSuffix === undefined
         ? []
@@ -138,8 +141,10 @@ export class PublicKeys {
    *   subdomain of it (a uniform 404 that must not count as an auth failure,
    *   since wildcard-domain scanner traffic would lock out clients sharing an
    *   egress IP);
-   * - not routed: any other host (the main origin) falls through to key/alias
-   *   path dispatch.
+   * - not routed: the advertised main origin (always exempt, even when it
+   *   sits inside the suffix domain, so key/alias path serving keeps working
+   *   there) and any other host, which falls through to key/alias path
+   *   dispatch.
    * The suffix is configured server-side and aliases are enumerable by design,
    * so no constant-time games are needed here. Case-insensitive.
    */
@@ -147,6 +152,7 @@ export class PublicKeys {
     const host = hostname.toLowerCase();
     const rootName = this.hosts.get(host) ?? null;
     if (rootName !== null) return { routed: true, rootName };
+    if (host === this.mainHost) return { routed: false, rootName: null };
     if (this.suffix !== undefined && (host === this.suffix || host.endsWith(`.${this.suffix}`))) {
       return { routed: true, rootName: null };
     }

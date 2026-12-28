@@ -162,6 +162,43 @@ describe("PublicKeys host routing (subdomain hosting)", () => {
   });
 });
 
+describe("PublicKeys main-origin exemption (subdomain hosting)", () => {
+  const keyA = "AAAAAAAAAAAAAAAAAAAAAAAA";
+  const roots = [fakeRoot("team-a", "t", keyA, "team-a"), fakeRoot("team-b", "t")];
+
+  it("keeps the main origin on key/alias path dispatch even inside the suffix", () => {
+    const keys = new PublicKeys(roots, "pantek.test", "doa.pantek.test");
+    expect(keys.matchHost("doa.pantek.test")).toEqual({ routed: false, rootName: null });
+  });
+
+  it("still routes alias subdomains and 404-misses other subdomains", () => {
+    const keys = new PublicKeys(roots, "pantek.test", "doa.pantek.test");
+    expect(keys.matchHost("team-a.pantek.test")).toEqual({ routed: true, rootName: "team-a" });
+    expect(keys.matchHost("other.pantek.test")).toEqual({ routed: true, rootName: null });
+  });
+
+  it("exempts the main host even when it equals the suffix", () => {
+    const keys = new PublicKeys(roots, "main.test", "main.test");
+    expect(keys.matchHost("main.test")).toEqual({ routed: false, rootName: null });
+    expect(keys.matchHost("team-a.main.test")).toEqual({ routed: true, rootName: "team-a" });
+    expect(keys.matchHost("other.main.test")).toEqual({ routed: true, rootName: null });
+  });
+
+  it("lets an explicit alias host shadow the main host (alias lookup first)", () => {
+    const keys = new PublicKeys(
+      [fakeRoot("team-a", "t", keyA, "doa"), fakeRoot("team-b", "t")],
+      "pantek.test",
+      "doa.pantek.test",
+    );
+    expect(keys.matchHost("doa.pantek.test")).toEqual({ routed: true, rootName: "team-a" });
+  });
+
+  it("treats the exemption case-insensitively", () => {
+    const keys = new PublicKeys(roots, "pantek.test", "Doa.Pantek.Test");
+    expect(keys.matchHost("DOA.PANTEK.TEST")).toEqual({ routed: false, rootName: null });
+  });
+});
+
 describe("fingerprint", () => {
   it("is 4 hex chars and different for different keys", () => {
     const a = publicKeyFingerprint("some-key-value");

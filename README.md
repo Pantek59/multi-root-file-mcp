@@ -250,9 +250,13 @@ and `/<alias>/…` on the main origin (sandboxed, no JS) and
   companion (manual DNS-01 TXT records) and drop `*.apps.example.com.crt/.key`
   into the proxy's certs directory; renew manually or via cron.
 - `hostSuffix` must be a bare hostname (no scheme/port/wildcard/trailing dot;
-  uppercase input is normalized to lowercase) and must **not** contain the
-  advertised `server.publicBaseUrl` host — startup fails with a clear error
-  otherwise, because the main origin would be shadowed by subdomain routing.
+  uppercase input is normalized to lowercase). It **may** be a parent of the
+  advertised `server.publicBaseUrl` host (e.g. `pantek.ch` with the server at
+  `doa.pantek.ch`): the main origin is automatically exempted from subdomain
+  routing, so key/alias path serving keeps working there. Any other subdomain
+  of the suffix domain answers the uniform 404 — with a domain-wide wildcard,
+  other services on that domain should keep their own exact `VIRTUAL_HOST`s
+  (nginx exact matches win over the wildcard block).
 
 ## Path rules
 

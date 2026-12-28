@@ -115,3 +115,60 @@ describe("host-routed serving", () => {
     expect(byAlias.headers["content-security-policy"]).toBe("sandbox");
   });
 });
+
+describe("main-origin exemption (hostSuffix containing the main host)", () => {
+  let exemptServer: TestServer;
+  let exemptBase: string;
+  let exemptKey: string;
+
+  beforeAll(async () => {
+    exemptBase = makeBaseDir("public-host-exempt");
+    const dirA = fs.mkdtempSync(path.join(exemptBase, "team-a"));
+    fs.writeFileSync(path.join(dirA, "hello.txt"), "hello exempt");
+    // publicBaseUrl sits INSIDE the suffix domain: the main origin must be
+    // exempted from subdomain routing so key/alias path serving keeps working.
+    const built = buildConfig(
+      [
+        {
+          name: "team-a",
+          dir: dirA,
+          publicKey: "AAAAAAAAAAAAAAAAAAAAAAAA",
+          publicAlias: "team-a",
+        },
+      ],
+      { hostSuffix: "test", publicBaseUrl: "http://main.test" },
+    );
+    exemptKey = built.publicKeys.get("team-a") as string;
+    exemptServer = await startServer(built.config);
+  });
+
+  afterAll(async () => {
+    await exemptServer?.close();
+    await fs.promises.rm(exemptBase, { recursive: true, force: true });
+  });
+
+  it("serves key paths on the main host with the CSP sandbox", async () => {
+    const res = await request(exemptServer.app)
+      .get(`/${exemptKey}/hello.txt`)
+      .set("Host", "main.test");
+    expect(res.status).toBe(200);
+    expect(res.text).toBe("hello exempt");
+    expect(res.headers["content-security-policy"]).toBe("sandbox");
+  });
+
+  it("serves alias paths on the main host with the CSP sandbox", async () => {
+    const res = await request(exemptServer.app).get("/team-a/hello.txt").set("Host", "main.test");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-security-policy"]).toBe("sandbox");
+  });
+
+  it("still routes alias subdomains without sandbox and 404-misses others", async () => {
+    const app = await request(exemptServer.app).get("/hello.txt").set("Host", "team-a.test");
+    expect(app.status).toBe(200);
+    expect(app.text).toBe("hello exempt");
+    expect(app.headers["content-security-policy"]).toBeUndefined();
+    const miss = await request(exemptServer.app).get("/").set("Host", "other.test");
+    expect(miss.status).toBe(404);
+    expect(miss.body).toEqual({ error: "not found" });
+  });
+});
