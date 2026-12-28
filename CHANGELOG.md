@@ -1,5 +1,13 @@
 # Changelog
 
+# [1.1.0](https://github.com/Pantek59/multi-root-file-mcp/compare/v1.0.1...v1.1.0) (2026-12-28)
+
+
+### Features
+
+* per-root subdomain hosting (publicServing.hostSuffix) - part 1 of 2 ([11da00b](https://github.com/Pantek59/multi-root-file-mcp/commit/11da00b612957c731650ffc5f2ba4ca22952f98b))
+* per-root subdomain hosting (publicServing.hostSuffix) - part 2 of 2 ([6e30f04](https://github.com/Pantek59/multi-root-file-mcp/commit/6e30f04664221448d625408e9c577fbd03ac26d3))
+
 ## [1.0.1](https://github.com/Pantek59/multi-root-file-mcp/compare/v1.0.0...v1.0.1) (2026-12-22)
 
 
