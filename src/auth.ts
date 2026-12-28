@@ -82,8 +82,15 @@ export class PublicKeys {
   private readonly entries: readonly { rootName: string; bytes: Buffer }[];
   /** Human-friendly aliases: enumerable by design, so a plain map is enough. */
   private readonly aliases: ReadonlyMap<string, string>;
+  /** Subdomain hosting suffix, if configured (see publicServing.hostSuffix). */
+  private readonly suffix: string | undefined;
+  /**
+   * Derived per-root subdomain hosts ("<alias>.<hostSuffix>"): enumerable by
+   * design, so a plain map is enough. Empty unless a suffix is configured.
+   */
+  private readonly hosts: ReadonlyMap<string, string>;
 
-  constructor(roots: readonly ConfigRoot[]) {
+  constructor(roots: readonly ConfigRoot[], hostSuffix?: string) {
     // Decoded once; comparison happens on bytes, not strings.
     this.entries = roots
       .filter((r) => r.publicKey !== undefined)
@@ -95,6 +102,14 @@ export class PublicKeys {
       roots
         .filter((r) => r.publicAlias !== undefined)
         .map((r) => [r.publicAlias as string, r.name] as const),
+    );
+    this.suffix = hostSuffix;
+    this.hosts = new Map(
+      hostSuffix === undefined
+        ? []
+        : roots
+            .filter((r) => r.publicAlias !== undefined)
+            .map((r) => [`${r.publicAlias}.${hostSuffix}`, r.name] as const),
     );
   }
 
@@ -114,6 +129,28 @@ export class PublicKeys {
     }
     if (match !== null) return match;
     return this.aliases.get(presented) ?? null;
+  }
+
+  /**
+   * Classify a request hostname for per-root subdomain hosting:
+   * - routed with a root: the host is exactly "<alias>.<hostSuffix>";
+   * - routed without a root: the host is the suffix itself or any other
+   *   subdomain of it (a uniform 404 that must not count as an auth failure,
+   *   since wildcard-domain scanner traffic would lock out clients sharing an
+   *   egress IP);
+   * - not routed: any other host (the main origin) falls through to key/alias
+   *   path dispatch.
+   * The suffix is configured server-side and aliases are enumerable by design,
+   * so no constant-time games are needed here. Case-insensitive.
+   */
+  matchHost(hostname: string): { routed: boolean; rootName: string | null } {
+    const host = hostname.toLowerCase();
+    const rootName = this.hosts.get(host) ?? null;
+    if (rootName !== null) return { routed: true, rootName };
+    if (this.suffix !== undefined && (host === this.suffix || host.endsWith(`.${this.suffix}`))) {
+      return { routed: true, rootName: null };
+    }
+    return { routed: false, rootName: null };
   }
 }
 

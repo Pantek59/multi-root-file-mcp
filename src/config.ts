@@ -65,7 +65,36 @@ const limitsSchema = z
   })
   .default({});
 
-const publicServingSchema = z.strictObject({ cspSandbox: z.boolean().default(true) }).default({});
+/**
+ * A bare hostname: dot-separated labels of [a-z0-9-], each 1-63 chars, no
+ * scheme/port/wildcard/trailing dot, at most 253 chars in total.
+ */
+const HOSTNAME_LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
+
+function isValidHostname(v: string): boolean {
+  if (v.length === 0 || v.length > 253) return false;
+  return v.split(".").every((label) => HOSTNAME_LABEL.test(label));
+}
+
+const publicServingSchema = z
+  .strictObject({
+    cspSandbox: z.boolean().default(true),
+    /**
+     * Optional suffix for per-root subdomain hosting: every root that has a
+     * publicAlias is additionally served at https://<alias>.<hostSuffix>/ with
+     * its own real origin (no CSP sandbox; full JS/cookies/localStorage).
+     * The suffix must be delegated to the server (wildcard DNS + TLS).
+     */
+    hostSuffix: z
+      .string()
+      .refine((v) => isValidHostname(v.toLowerCase()), {
+        message:
+          "hostSuffix must be a bare hostname (dot-separated labels of [a-z0-9-], 1-63 chars each, no scheme/port/wildcard/trailing dot)",
+      })
+      .transform((v) => v.toLowerCase())
+      .optional(),
+  })
+  .default({});
 
 const rootSchema = z.strictObject({
   name: z
@@ -133,7 +162,7 @@ export type Config = {
     rateLimit: { enabled: boolean; windowMs: number; maxFailures: number };
   };
   limits: { mcpMaxFileBytes: number; httpMaxFileBytes: number };
-  publicServing: { cspSandbox: boolean };
+  publicServing: { cspSandbox: boolean; hostSuffix?: string };
   roots: ConfigRoot[];
 };
 
@@ -149,7 +178,7 @@ export class ConfigError extends Error {
     super(
       issues.length === 1
         ? (issues[0] ?? "config error")
-        : `config errors:\n  - ${issues.join("\n  - ")}`,
+        : `config errors:\n  - ${issues.join("\n  -")}`,
     );
     this.name = "ConfigError";
     this.issues = issues;
@@ -236,6 +265,21 @@ export async function loadConfig(opts: ConfigLoadOptions = {}): Promise<Config> 
   }
 
   const publicBaseUrl = server.publicBaseUrl ?? `http://127.0.0.1:${port}`;
+
+  // Guard against a hostSuffix that would shadow the advertised main origin:
+  // every host under (and including) the suffix is public-app space served
+  // without the key segment, so key/alias path serving on a main host inside
+  // the suffix would turn into uniform 404s.
+  const hostSuffix = parsed.data.publicServing.hostSuffix;
+  if (hostSuffix !== undefined) {
+    const baseHost = new URL(publicBaseUrl).hostname.toLowerCase();
+    if (baseHost === hostSuffix || baseHost.endsWith(`.${hostSuffix}`)) {
+      issues.push(
+        `server.publicBaseUrl host "${baseHost}" is inside publicServing.hostSuffix "${hostSuffix}"; ` +
+          "the main origin must not be part of the subdomain space - use a dedicated suffix (e.g. apps.<domain>)",
+      );
+    }
+  }
 
   // Per-root filesystem + uniqueness validation.
   const roots: ConfigRoot[] = [];
