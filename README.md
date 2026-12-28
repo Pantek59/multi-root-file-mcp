@@ -78,7 +78,10 @@ clear message.
     "mcpMaxFileBytes": 1048576, // per file via MCP (decoded bytes)
     "httpMaxFileBytes": 10485760, // per file via /files (streamed bytes)
   },
-  "publicServing": { "cspSandbox": true },
+  "publicServing": {
+    "cspSandbox": true, // sandbox key/alias path serving (shared main origin)
+    // "hostSuffix": "apps.example.com", // opt-in per-root subdomain hosting (own origin)
+  },
   "roots": [
     {
       "name": "team-a", // unique identifier-like name
@@ -193,12 +196,63 @@ curl -o big2.bin -H "Authorization: Bearer $(cat token.txt)" http://localhost:30
 must-revalidate`, `Referrer-Policy: no-referrer`, and
   `Content-Security-Policy: sandbox` when `publicServing.cspSandbox` is true (default).
   Users can write HTML/JS through the tools — the sandbox keeps it from running
-  with the server's origin privileges.
+  with the server's origin privileges. Subdomain-hosted responses
+  (`publicServing.hostSuffix`, see below) carry no CSP sandbox.
 - Large files are streamed, never buffered.
 
 ```bash
 curl -H 'Range: bytes=0-4' http://localhost:3000/<publicKey>/docs/readme.md
 ```
+
+#### Subdomain hosting: `publicServing.hostSuffix`
+
+SPAs need JavaScript, cookies and `localStorage` — all per-origin, and the
+key/alias path surface is sandboxed because it shares the main origin. Set
+`publicServing.hostSuffix` to a domain you delegate to the server (wildcard DNS
+`*.<hostSuffix>` → reverse proxy, wildcard TLS certificate) and every root with
+a `publicAlias` becomes additionally served at
+`https://<alias>.<hostSuffix>/<path>` — e.g. alias `team-a` at
+`https://team-a.apps.example.com/`:
+
+```jsonc
+"publicServing": {
+  "cspSandbox": true,
+  "hostSuffix": "apps.example.com"
+}
+```
+
+A root with both key and alias is then reachable three ways: `/<publicKey>/…`
+and `/<alias>/…` on the main origin (sandboxed, no JS) and
+`https://<alias>.<hostSuffix>/…` (full SPA origin).
+
+- **Real per-app origin**: subdomain responses carry no CSP sandbox — full
+  JavaScript, `document.cookie`, `localStorage`/`sessionStorage`. Storage is
+  partitioned per subdomain, so apps cannot read each other's data.
+- **Same-origin API access**: `/mcp` and `/files` are host-agnostic, so an SPA
+  can call them from its own subdomain with its Bearer token; the token never
+  crosses into another app's origin.
+- **Unknown subdomains** (`nope.apps.example.com`) answer the uniform 404 and
+  do **not** count as failed authentications — wildcard-domain scanner traffic
+  cannot lock out clients sharing an egress IP.
+- **Proxy setup**: forward the original host (nginx:
+  `proxy_set_header Host $host;`; the app resolves the host via
+  `X-Forwarded-Host` with `server.trustProxy`, one hop). With
+  nginx-proxy/acme-companion: `VIRTUAL_HOST=main.example.com,*.apps.example.com`
+  plus `TRUST_DOWNSTREAM_PROXY=false`, and for the wildcard certificate a
+  DNS-01 challenge (`ACME_CHALLENGE=DNS-01`, `ACMESH_DNS_API_CONFIG` with your
+  provider's acme.sh DNS module, `ACME_SINGLE_DOMAIN_CERTS=true` so the
+  wildcard gets its own certificate).
+- **Finding the DNS provider** (for the wildcard certificate): `dig NS
+<domain> +short` shows the authoritative nameservers; match the provider
+  against the [acme.sh DNS API list](https://github.com/acmesh-official/acme.sh/wiki/dnsapi)
+  (e.g. `dns_cf` Cloudflare, `dns_desec` deSEC, `dns_hetzner`, `dns_inwx`,
+  `dns_joker`). Providers without an API: issue the wildcard outside the
+  companion (manual DNS-01 TXT records) and drop `*.apps.example.com.crt/.key`
+  into the proxy's certs directory; renew manually or via cron.
+- `hostSuffix` must be a bare hostname (no scheme/port/wildcard/trailing dot;
+  uppercase input is normalized to lowercase) and must **not** contain the
+  advertised `server.publicBaseUrl` host — startup fails with a clear error
+  otherwise, because the main origin would be shadowed by subdomain routing.
 
 ## Path rules
 
@@ -286,6 +340,9 @@ then 429 with `Retry-After`. Successful requests don't count and clear the count
   `server.trustProxy` is true; `true` does **not** mean "trust all").
 - Set the proxy's client body size to at least `httpMaxFileBytes`
   (nginx: `client_max_body_size 11m;`).
+- Forward the original `Host` (nginx: `proxy_set_header Host $host;`) so
+  per-root subdomain routing (`publicServing.hostSuffix`) works; do not let
+  clients inject `X-Forwarded-Host` (nginx-proxy: `TRUST_DOWNSTREAM_PROXY=false`).
 - Request buffering for `/files` may be disabled if desired
   (nginx: `proxy_request_buffering off;` for that location).
 - Use `publicBaseUrl` that matches the externally reachable origin; large-file
@@ -405,6 +462,11 @@ rate limiting, log hygiene) are part of `npm test` and must pass.
 - **`publicAlias` URLs are guessable on purpose** — anyone who can reach the
   server can try common aliases; the rate limiter throttles misses, but this is
   a deliberate, per-root weakening of the random-key capability model.
+- **Subdomain hosting (`hostSuffix`) gives each app a real origin**: uploaded
+  JS runs unsandboxed there (that is the point) and can do anything within its
+  own origin, including calling `/files` with tokens its SPA stored in
+  `localStorage`. Isolation between apps is by origin, nothing stronger.
+  The key/alias path surface on the main origin stays sandboxed (no JS).
 - Chosen where the spec left room (more restrictive first):
   - Public 404 timing is equalised at the key comparison level ("compare against
     every key"); filesystem access after a valid key cannot be fully equalised.
