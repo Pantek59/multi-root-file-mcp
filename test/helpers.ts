@@ -72,6 +72,7 @@ export interface ServerOverrides {
   mcpMaxFileBytes?: number;
   httpMaxFileBytes?: number;
   cspSandbox?: boolean;
+  hostSuffix?: string;
   createMissingRoots?: boolean;
 }
 
@@ -102,7 +103,10 @@ export function buildConfig(rootSpecs: RootSpec[], overrides: ServerOverrides = 
       mcpMaxFileBytes: overrides.mcpMaxFileBytes ?? 1024 * 1024,
       httpMaxFileBytes: overrides.httpMaxFileBytes ?? 10 * 1024 * 1024,
     },
-    publicServing: { cspSandbox: overrides.cspSandbox ?? true },
+    publicServing: {
+      cspSandbox: overrides.cspSandbox ?? true,
+      ...(overrides.hostSuffix !== undefined ? { hostSuffix: overrides.hostSuffix } : {}),
+    },
     roots: built.map((b) => b.context),
   };
   return {
