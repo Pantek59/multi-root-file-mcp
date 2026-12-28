@@ -37,11 +37,12 @@ function rootJson(overrides: Record<string, unknown> = {}): Record<string, unkno
 function configJson(
   roots: Record<string, unknown>[],
   server: Record<string, unknown> = {},
+  publicServing: Record<string, unknown> = {},
 ): string {
   return JSON.stringify({
     server: { host: "127.0.0.1", port: 3909, trustProxy: true, ...server },
     limits: {},
-    publicServing: {},
+    publicServing,
     roots,
   });
 }
@@ -50,8 +51,11 @@ async function loadJson(
   roots: Record<string, unknown>[],
   env: NodeJS.ProcessEnv = { CONFIG_JSON: "" },
   server: Record<string, unknown> = {},
+  publicServing: Record<string, unknown> = {},
 ): Promise<unknown> {
-  return await loadConfig({ env: { ...env, CONFIG_JSON: configJson(roots, server) } });
+  return await loadConfig({
+    env: { ...env, CONFIG_JSON: configJson(roots, server, publicServing) },
+  });
 }
 
 describe("config loading", () => {
@@ -101,7 +105,7 @@ describe("config loading", () => {
 });
 
 describe("startup validation rules", () => {
-  const failures: [string, () => Record<string, unknown>[]][] = [
+  const failures: [string, () => Record<string, unknown>][] = [
     [
       "duplicate tokenHash",
       () => {
@@ -219,5 +223,67 @@ describe("startup validation rules", () => {
 
   it("rootPath / is rejected as probably unintended", async () => {
     await expect(loadJson([rootJson({ rootPath: "/" })])).rejects.toThrow(/whole filesystem/);
+  });
+});
+
+describe("publicServing.hostSuffix (subdomain hosting)", () => {
+  it("accepts a valid suffix, lowercases it, and exposes it", async () => {
+    const cfg = (await loadJson(
+      [rootJson()],
+      { CONFIG_JSON: "" },
+      {},
+      {
+        hostSuffix: "Apps.Class.Example.COM",
+      },
+    )) as { publicServing: { cspSandbox: boolean; hostSuffix?: string } };
+    expect(cfg.publicServing.cspSandbox).toBe(true);
+    expect(cfg.publicServing.hostSuffix).toBe("apps.class.example.com");
+  });
+
+  it("stays absent when not configured", async () => {
+    const cfg = (await loadJson([rootJson()])) as {
+      publicServing: { cspSandbox: boolean; hostSuffix?: string };
+    };
+    expect(cfg.publicServing.cspSandbox).toBe(true);
+    expect(cfg.publicServing.hostSuffix).toBeUndefined();
+  });
+
+  it.each([
+    ["https://apps.example.com", "scheme"],
+    ["apps.example.com:8443", "port"],
+    ["*.apps.example.com", "wildcard"],
+    ["apps.example.com.", "trailing dot"],
+    ["apps..example.com", "empty label"],
+    ["-apps.example.com", "label starts with hyphen"],
+    ["apps.example.com-", "label ends with hyphen"],
+    [`${"a".repeat(64)}.example.com`, "label longer than 63"],
+    [`${"ab".repeat(127)}.example.com`, "suffix longer than 253"],
+    ["", "empty string"],
+    ["underscores_bad.example.com", "underscore"],
+  ])("rejects an invalid suffix (%s: %s)", async (_label, suffix) => {
+    await expect(
+      loadJson([rootJson()], { CONFIG_JSON: "" }, {}, { hostSuffix: suffix }),
+    ).rejects.toBeInstanceOf(ConfigError);
+  });
+
+  it("rejects a suffix that contains the advertised publicBaseUrl host", async () => {
+    await expect(
+      loadJson(
+        [rootJson()],
+        { CONFIG_JSON: "" },
+        { publicBaseUrl: "https://team-a.apps.class.example.com" },
+        { hostSuffix: "apps.class.example.com" },
+      ),
+    ).rejects.toThrow(/inside publicServing\\.hostSuffix/);
+  });
+
+  it("accepts a main origin outside the suffix", async () => {
+    const cfg = (await loadJson(
+      [rootJson()],
+      { CONFIG_JSON: "" },
+      { publicBaseUrl: "https://doa.pantek.ch" },
+      { hostSuffix: "apps.doa.pantek.ch" },
+    )) as { publicServing: { hostSuffix?: string } };
+    expect(cfg.publicServing.hostSuffix).toBe("apps.doa.pantek.ch");
   });
 });

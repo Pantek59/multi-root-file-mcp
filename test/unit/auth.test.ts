@@ -31,7 +31,7 @@ describe("parseBearerToken", () => {
     ["Bearer ", "empty token"],
     ["bearer abc", "wrong scheme case"],
     ["Basic abc", "wrong scheme"],
-    ["Bearer abc\tx", "tab inside"],
+    ["Bearer abc\\tx", "tab inside"],
   ])("rejects %s (%s)", (v) => {
     expect(parseBearerToken(v)).toBeNull();
   });
@@ -116,6 +116,49 @@ describe("PublicKeys alias lookup", () => {
     ["empty alias", ""],
   ])("rejects %s", (_label, presented) => {
     expect(keys.lookup(presented)).toBeNull();
+  });
+});
+
+describe("PublicKeys host routing (subdomain hosting)", () => {
+  const keyA = "AAAAAAAAAAAAAAAAAAAAAAAA";
+  const roots = [fakeRoot("team-a", "t", keyA, "team-a"), fakeRoot("team-b", "t")];
+
+  it("routes the exact <alias>.<hostSuffix> host to its root", () => {
+    const keys = new PublicKeys(roots, "apps.test");
+    expect(keys.matchHost("team-a.apps.test")).toEqual({ routed: true, rootName: "team-a" });
+  });
+
+  it("matches the host case-insensitively", () => {
+    const keys = new PublicKeys(roots, "apps.test");
+    expect(keys.matchHost("TEAM-A.Apps.Test")).toEqual({ routed: true, rootName: "team-a" });
+  });
+
+  it("routes any other host under the suffix as a 404 miss (no root)", () => {
+    const keys = new PublicKeys(roots, "apps.test");
+    expect(keys.matchHost("nope.apps.test")).toEqual({ routed: true, rootName: null });
+    expect(keys.matchHost("apps.test")).toEqual({ routed: true, rootName: null });
+  });
+
+  it("deep subdomains under the suffix are routed misses too", () => {
+    const keys = new PublicKeys(roots, "apps.test");
+    expect(keys.matchHost("a.b.apps.test")).toEqual({ routed: true, rootName: null });
+  });
+
+  it("does not route hosts that merely share a label boundary", () => {
+    const keys = new PublicKeys(roots, "apps.test");
+    expect(keys.matchHost("notapps.test")).toEqual({ routed: false, rootName: null });
+    expect(keys.matchHost("main.test")).toEqual({ routed: false, rootName: null });
+  });
+
+  it("routes nothing when no suffix is configured", () => {
+    const keys = new PublicKeys(roots);
+    expect(keys.matchHost("team-a.apps.test")).toEqual({ routed: false, rootName: null });
+    expect(keys.matchHost("apps.test")).toEqual({ routed: false, rootName: null });
+  });
+
+  it("treats an empty hostname as not routed", () => {
+    const keys = new PublicKeys(roots, "apps.test");
+    expect(keys.matchHost("")).toEqual({ routed: false, rootName: null });
   });
 });
 
