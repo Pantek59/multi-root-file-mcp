@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/Pantek59/multi-root-file-mcp/compare/v1.1.1...v1.1.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* correct it.each parameter order in hostSuffix validation tests ([35c0cf1](https://github.com/Pantek59/multi-root-file-mcp/commit/35c0cf17e969c24b947d6f22643fa13bfd6f8909))
+
 ## [1.1.1](https://github.com/Pantek59/multi-root-file-mcp/compare/v1.1.0...v1.1.1) (2026-12-28)
 
 
