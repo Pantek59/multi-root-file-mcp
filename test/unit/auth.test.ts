@@ -31,7 +31,7 @@ describe("parseBearerToken", () => {
     ["Bearer ", "empty token"],
     ["bearer abc", "wrong scheme case"],
     ["Basic abc", "wrong scheme"],
-    ["Bearer abc\\tx", "tab inside"],
+    ["Bearer abc\tx", "tab inside"],
   ])("rejects %s (%s)", (v) => {
     expect(parseBearerToken(v)).toBeNull();
   });

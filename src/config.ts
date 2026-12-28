@@ -178,7 +178,7 @@ export class ConfigError extends Error {
     super(
       issues.length === 1
         ? (issues[0] ?? "config error")
-        : `config errors:\n  - ${issues.join("\n  -")}`,
+        : `config errors:\n  - ${issues.join("\n  - ")}`,
     );
     this.name = "ConfigError";
     this.issues = issues;

@@ -105,7 +105,7 @@ describe("config loading", () => {
 });
 
 describe("startup validation rules", () => {
-  const failures: [string, () => Record<string, unknown>][] = [
+  const failures: [string, () => Record<string, unknown>[][]] = [
     [
       "duplicate tokenHash",
       () => {
@@ -274,7 +274,7 @@ describe("publicServing.hostSuffix (subdomain hosting)", () => {
         { publicBaseUrl: "https://team-a.apps.class.example.com" },
         { hostSuffix: "apps.class.example.com" },
       ),
-    ).rejects.toThrow(/inside publicServing\\.hostSuffix/);
+    ).rejects.toThrow(/inside publicServing\.hostSuffix/);
   });
 
   it("accepts a main origin outside the suffix", async () => {
