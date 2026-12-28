@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.3](https://github.com/Pantek59/multi-root-file-mcp/compare/v1.1.2...v1.1.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* allow hostSuffix that contains the main origin (exempt it from subdomain routing) ([b6ef5a2](https://github.com/Pantek59/multi-root-file-mcp/commit/b6ef5a2a5725da2d7073d491b819ddc7c938c59a))
+
 ## [1.1.2](https://github.com/Pantek59/multi-root-file-mcp/compare/v1.1.1...v1.1.2) (2026-12-28)
 
 
