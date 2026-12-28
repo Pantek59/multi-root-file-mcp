@@ -260,7 +260,7 @@ describe("publicServing.hostSuffix (subdomain hosting)", () => {
     [`${"ab".repeat(127)}.example.com`, "suffix longer than 253"],
     ["", "empty string"],
     ["underscores_bad.example.com", "underscore"],
-  ])("rejects an invalid suffix (%s: %s)", async (suffix, _label) => {
+  ])("rejects an invalid suffix (%s: %s)", async (suffix) => {
     await expect(
       loadJson([rootJson()], { CONFIG_JSON: "" }, {}, { hostSuffix: suffix }),
     ).rejects.toBeInstanceOf(ConfigError);
