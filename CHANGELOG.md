@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/Pantek59/multi-root-file-mcp/compare/v1.1.0...v1.1.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* correct transcription slips in config error formatting and unit tests ([1ce21e8](https://github.com/Pantek59/multi-root-file-mcp/commit/1ce21e82dc4750b782b9351d664e286308cc1982))
+
 # [1.1.0](https://github.com/Pantek59/multi-root-file-mcp/compare/v1.0.1...v1.1.0) (2026-12-28)
 
 
